@@ -4,23 +4,23 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 
-DEVICE_PATH := device/xiaomi/peridot
+DEVICE_PATH := device/xiaomi/kunzite
 
 # Inherit from device.mk configuration
 $(call inherit-product, $(DEVICE_PATH)/device.mk)
 
 # Release name
-PRODUCT_RELEASE_NAME := peridot
+PRODUCT_RELEASE_NAME := kunzite
 
 ## Device identifier
-PRODUCT_DEVICE := peridot
-PRODUCT_NAME := twrp_peridot
-PRODUCT_BRAND := POCO
-PRODUCT_MODEL := POCO F6
+PRODUCT_DEVICE := kunzite
+PRODUCT_NAME := twrp_kunzite
+PRODUCT_BRAND := REDMI
+PRODUCT_MODEL := REDMI Note 15 5G
 PRODUCT_MANUFACTURER := Xiaomi
 
 # Assert
-TARGET_OTA_ASSERT_DEVICE := peridot
+TARGET_OTA_ASSERT_DEVICE := kunzite
 
 # Theme
 TW_STATUS_ICONS_ALIGN := center
