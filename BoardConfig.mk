@@ -180,5 +180,5 @@ endif
 TW_USE_SERIALNO_PROPERTY_FOR_DEVICE_ID := true
 TW_LOAD_VENDOR_MODULES := "adsp_loader_dlkm.ko lct_tp.ko ft3683g_spi.ko gt9916k_spi.ko leds-qpnp-vibrator-ldo.ko xiaomi_tp.ko"
 TW_LOAD_VENDOR_MODULES_EXCLUDE_GKI := true
-TW_CUSTOM_CPU_TEMP_PATH := "/sys/class/thermal/thermal_zone19/temp"
+TW_CUSTOM_CPU_TEMP_PATH := "/sys/class/thermal/thermal_zone36/temp"
 TW_BATTERY_SYSFS_WAIT_SECONDS := 6
