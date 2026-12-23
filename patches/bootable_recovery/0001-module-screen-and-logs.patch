@@ -389,3 +389,16 @@ index 6bf9044..7ea606f 100644
 +		</page>
  	</pages>
  </recovery>
+diff --git a/orangefox.cpp b/orangefox.cpp
+index f3f0669..ef9474a 100644
+--- a/orangefox.cpp
++++ b/orangefox.cpp
+@@ -1112,7 +1112,7 @@ void Fox_Post_Zip_Install(const int result)
+ 	}
+ 	#endif
+ 	//---- Virtual A/B compensations ---- //
+-#ifdef AB_OTA_UPDATER
++#if defined(AB_OTA_UPDATER) && !defined(OF_NO_REFLASH_CURRENT_ORANGEFOX)
+ 	if (DataManager::GetIntValue(TW_AUTO_REFLASHTWRP_VAR) && TWFunc::IsRecoveryOverwritten()) {
+ 		twrpRepacker repacker;
+ 		repacker.Flash_Current_Twrp();
