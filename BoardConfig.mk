@@ -167,15 +167,8 @@ TW_EXCLUDE_APEX := true
 TW_HAS_EDL_MODE := true
 
 # Haptic
-FIXED_HAPTICS := false
-
-ifeq ($(FIXED_HAPTICS),true)
-   TW_SUPPORT_INPUT_AIDL_HAPTICS := true
-   TW_SUPPORT_INPUT_AIDL_HAPTICS_FQNAME := "IVibrator/vibratorfeature"
-   TW_SUPPORT_INPUT_AIDL_HAPTICS_FIX_OFF := true
-else
-   TW_NO_HAPTICS := true
-endif
+# No haptics flags: the recovery then drives /sys/class/leds/vibrator directly,
+# which is what leds-qpnp-vibrator-ldo.ko provides on kunzite.
 
 TW_USE_SERIALNO_PROPERTY_FOR_DEVICE_ID := true
 TW_LOAD_VENDOR_MODULES := "adsp_loader_dlkm.ko lct_tp.ko ft3683g_spi.ko gt9916k_spi.ko leds-qpnp-vibrator-ldo.ko xiaomi_tp.ko"

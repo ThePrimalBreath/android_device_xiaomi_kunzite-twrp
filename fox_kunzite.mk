@@ -30,10 +30,10 @@ OF_ALLOW_DISABLE_NAVBAR := 0
 OF_USE_GREEN_LED := 0
 
 # other stuff
-OF_QUICK_BACKUP_LIST := /boot;/data;
+OF_QUICK_BACKUP_LIST := /boot;/init_boot;/vendor_boot;/vbmeta;/vbmeta_system;/data;
 OF_ENABLE_LPTOOLS := 1
 OF_NO_TREBLE_COMPATIBILITY_CHECK := 1
-OF_DYNAMIC_FULL_SIZE := 9126805504
+OF_DYNAMIC_FULL_SIZE := 11811160064
 
 # number of list options before scrollbar creation
 OF_OPTIONS_LIST_NUM := 11
@@ -80,9 +80,8 @@ OF_FORCE_PREBUILT_KERNEL := 1
 # Set this to 1 if your device uses aidl (as opposed to hidl) to handle boot control, particularly changing slots
 OF_USE_AIDL_BOOT_CONTROL := 1
 
-# Set this to 1 to remove toggleable option: "Reflash OrangeFox after flashing a ROM"
-# Implemented forced method using /system/bin/pre_rom_flash.sh and .../post_rom_flash.sh
-# OF_NO_REFLASH_CURRENT_ORANGEFOX := 1
+# Never write OrangeFox over a recovery slot by itself after a ROM flash
+OF_NO_REFLASH_CURRENT_ORANGEFOX := 1
 
 # Set this to 1 to disable automatic rebooting after openrecoveryscript finishes
 OF_DISABLE_ORS_AUTO_REBOOT := 1

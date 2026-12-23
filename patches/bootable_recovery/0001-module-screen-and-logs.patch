@@ -1,0 +1,391 @@
+diff --git a/gui/fileselector.cpp b/gui/fileselector.cpp
+index 152d750..6d23b87 100644
+--- a/gui/fileselector.cpp
++++ b/gui/fileselector.cpp
+@@ -52,6 +52,8 @@ GUIFileSelector::GUIFileSelector(xml_node<>* node) : GUIScrollList(node)
+ 
+ 	mFolderIcon = mFileIcon = mUpIcon = mExZipIcon = mExImgIcon = mExTxtIcon = mExUnselectedIcon = mExSelectedIcon = mExPngIcon = mExLinkIcon = mExBlockIcon = NULL;
+ 	mIconBg = NULL;
++	mFolderOffIcon = NULL;
++	mKeepScroll = false;
+ 	mShowFolders = mShowFiles = mShowNavFolders = 1;
+ 	mUpdate = 0;
+ 	mPathVar = "cwd";
+@@ -143,6 +145,22 @@ GUIFileSelector::GUIFileSelector(xml_node<>* node) : GUIScrollList(node)
+ 			allowDouble = true;
+ 	}
+ 	
++	// Folders can be marked as switched off by a file inside them (root modules)
++	child = FindNode(node, "marker");
++	if (child) {
++		attr = child->first_attribute("off");
++		if (attr)
++			mOffMarker = attr->value();
++		attr = child->first_attribute("count");
++		if (attr)
++			mOnCountVar = attr->value();
++		attr = child->first_attribute("refresh");
++		if (attr)
++			mRefreshVar = attr->value();
++		mKeepScroll = child->first_attribute("keepscroll") != NULL;
++		mFolderOffIcon = LoadAttrImage(child, "icon");
++	}
++
+ 	// Get folder and file icons if present
+ 	child = FindNode(node, "icon");
+ 	if (child) {
+@@ -218,6 +236,9 @@ int GUIFileSelector::Update(void)
+ 		if (GetFileList(value) == 0) {
+ 			updateFileList = false;
+ 			mUpdate = 1;
++			size_t count = GetItemCount();
++			if (mKeepScroll && firstDisplayedItem > 0 && (size_t)firstDisplayedItem >= count)
++				SetVisibleListLocation(count > 0 ? count - 1 : 0);
+ 		} else
+ 			return 0;
+ 	}
+@@ -241,6 +262,14 @@ int GUIFileSelector::NotifyVarChange(const std::string& varName, const std::stri
+ 		// Always clear the data variable so we know to use it
+ 		DataManager::SetValue(mVariable, "");
+ 	}
++	if (!mRefreshVar.empty() && varName == mRefreshVar) {
++		updateFileList = true;
++		mUpdate = 1;
++		return 0;
++	}
++	// An empty name only means that the page is shown again, it must not count as a change of an unset variable
++	if (mKeepScroll && varName.empty())
++		return 0;
+ 	if (varName == mPathVar || varName == mSortVariable || varName == mExtnVar) {
+ 		if (varName == mSortVariable) {
+ 			DataManager::GetValue(mSortVariable, mSortOrder);
+@@ -391,6 +420,8 @@ int GUIFileSelector::GetFileList(const std::string folder)
+ 			data.fileType = TWFunc::Get_D_Type_From_Stat(path);
+ 		}
+ 		if (data.fileType == DT_DIR) {
++			if (!mOffMarker.empty() && data.fileName != "..")
++				data.isOff = TWFunc::Path_Exists(path + "/" + mOffMarker);
+ 			if (mShowNavFolders || (data.fileName != "." && data.fileName != ".."))
+ 				mFolderList.push_back(data);
+ 		} else if (data.fileType == DT_REG || data.fileType == DT_LNK || data.fileType == DT_BLK) {
+@@ -434,6 +465,14 @@ int GUIFileSelector::GetFileList(const std::string folder)
+ 	std::sort(mFolderList.begin(), mFolderList.end(), fileSort);
+ 	std::sort(mFileList.begin(), mFileList.end(), fileSort);
+ 
++	if (!mOnCountVar.empty()) {
++		int onCount = 0;
++		for (const FileData& item : mFolderList)
++			if (!item.isOff)
++				onCount++;
++		DataManager::SetValue(mOnCountVar, onCount);
++	}
++
+ 	DataManager::SetValue("of_empty_dir", hasFiles ? 0 : hasHiddenFiles ? 2 : 1);
+ 
+ 	return 0;
+@@ -468,6 +507,8 @@ void GUIFileSelector::RenderItem(size_t itemindex, int yPos, bool selected)
+ 	ImageResource* icon;
+ 	std::string text, ext;
+ 	unsigned char type;
++	bool isOff = false;
++	COLOR savedFontColor = mFontColor;
+ 
+ 	if (itemindex < folderSize) {
+ 		text = mFolderList.at(itemindex).fileName;
+@@ -486,6 +527,13 @@ void GUIFileSelector::RenderItem(size_t itemindex, int yPos, bool selected)
+ 					icon = mExUnselectedIcon;
+ 			} else
+ 				icon = mFolderIcon;
++			if (mFolderList.at(itemindex).isOff) {
++				isOff = true;
++				text += " (off)";
++				if (mFolderOffIcon)
++					icon = mFolderOffIcon;
++				ConvertStrToColor(DataManager::GetStrValue("text_secondary"), &mFontColor);
++			}
+ 		}
+ 	} else {
+ 		text = mFileList.at(fileindex).fileName;
+@@ -565,6 +613,9 @@ void GUIFileSelector::RenderItem(size_t itemindex, int yPos, bool selected)
+ 		else
+ 			RenderStdItem(yPos, selected, icon, text.c_str());
+ 	}
++
++	if (isOff)
++		mFontColor = savedFontColor;
+ }
+ 
+ void GUIFileSelector::NotifySelect(size_t item_selected)
+diff --git a/gui/objects.hpp b/gui/objects.hpp
+index bdf35bd..1cdbbb5 100644
+--- a/gui/objects.hpp
++++ b/gui/objects.hpp
+@@ -735,6 +735,7 @@ protected:
+ 		time_t lastAccess;		  // Uses time_t format from stat
+ 		time_t lastModified;		// Uses time_t format from stat
+ 		time_t lastStatChange;	  // Uses time_t format from stat
++		bool isOff = false;		  // folder contains the marker file (see mOffMarker)
+ 	};
+ 
+ protected:
+@@ -755,6 +756,11 @@ protected:
+ 	int mShowNavFolders; // indicates if the list should include the "up a level" item and allow you to traverse folders (nav folders are disabled for the restore list, for instance)
+ 	bool ignoreHideVar; // [f/d] show or hide hidden files (., temp, twres, lost+found). Ignores tw_hidden_files
+ 	static int mSortOrder; // must be static because it is used by the static function fileSort
++	std::string mOffMarker; // name of a file that marks a folder as switched off, for example "disable" for root modules
++	std::string mOnCountVar; // receives the number of folders without the marker
++	std::string mRefreshVar; // changing this variable reloads the list without scrolling
++	bool mKeepScroll; // keep the scroll position when the page is shown again
++	ImageResource* mFolderOffIcon;
+ 	ImageResource* mFolderIcon;
+ 	ImageResource* mFileIcon;
+ 	ImageResource* mUpIcon;
+diff --git a/gui/theme/portrait_hdpi/pages/advanced.xml b/gui/theme/portrait_hdpi/pages/advanced.xml
+index 936a887..ddf9631 100644
+--- a/gui/theme/portrait_hdpi/pages/advanced.xml
++++ b/gui/theme/portrait_hdpi/pages/advanced.xml
+@@ -110,6 +110,10 @@
+ 					<action function="set">tw_slider_text={@swipe_to_confirm}</action>
+ 					<action function="page">confirm_action</action>
+ 				</listitem>
++				<listitem name="Save all logs">
++					<icon res="overview"/>
++					<action function="overlay">dialog_save_logs</action>
++				</listitem>
+ 				<listitem name="{@cust_oth}">
+ 					<icon res="other"/>
+ 					<action function="page">fox_other_additions</action>
+@@ -277,7 +281,7 @@
+ 			<action>
+ 				<action function="queueclear"/>
+ 				<action function="set">fox_m_author=DarthJabba9</action>
+-				<action function="set">fox_m_name={@remove_factory_reset_protection}</action>
++				<action function="set">fox_m_name=Remove FRP lock. Needs Format Data after</action>
+ 				<action function="set">tw_file=OF_DelFRP.zip</action>
+ 				<action function="set">tw_filename=/FFiles/OF_DelFRP/OF_DelFRP.zip</action>
+ 				<action function="set">tw_filecheck=%tw_filename%</action>
+diff --git a/gui/theme/portrait_hdpi/pages/dialogs.xml b/gui/theme/portrait_hdpi/pages/dialogs.xml
+index 6658b36..0005fdf 100644
+--- a/gui/theme/portrait_hdpi/pages/dialogs.xml
++++ b/gui/theme/portrait_hdpi/pages/dialogs.xml
+@@ -562,5 +562,57 @@
+ 				<action function="overlay"/>
+ 			</action>
+ 		</page>
++
++		<page name="dialog_save_logs">
++			<template name="dialog_body"/>
++
++			<button>
++				<placement x="%bg_storage_x%" y="%bg_storage_y%"/>
++				<image resource="dialog_bg"/>
++			</button>
++
++			<text style="text_dlg_title">
++				<placement x="%bg_storage_hdr_x%" y="%bg_storage_hdr_y%"/>
++				<text>Save all logs?</text>
++			</text>
++
++			<text style="text_body1">
++				<placement x="%bg_storage_hdr_x%" y="%db_text1_y%"/>
++				<text>Saves recovery, kernel and</text>
++			</text>
++
++			<text style="text_body1">
++				<placement x="%bg_storage_hdr_x%" y="%db_text2_y%"/>
++				<text>system logs to a dated folder in</text>
++			</text>
++
++			<text style="text_body1">
++				<placement x="%bg_storage_hdr_x%" y="%db_text3_y%"/>
++				<text>Fox/logs on internal storage.</text>
++			</text>
++
++			<button style="btn_dlg">
++				<placement x="%db_left_x%" y="%db_y%"/>
++				<text>{@cancel_btn}</text>
++				<action function="overlay"/>
++			</button>
++
++			<button style="btn_dlg_hl">
++				<placement x="%db_right_x%" y="%db_y%"/>
++				<text>Save</text>
++				<action function="ftls">/system/bin/save_logs.sh</action>
++				<action function="overlay"/>
++			</button>
++
++			<action>
++				<touch key="home"/>
++				<action function="overlay"/>
++			</action>
++
++			<action>
++				<touch key="back"/>
++				<action function="overlay"/>
++			</action>
++		</page>
+ 	</pages>
+ </recovery>
+diff --git a/gui/theme/portrait_hdpi/pages/rmmanager.xml b/gui/theme/portrait_hdpi/pages/rmmanager.xml
+index 6bf9044..7ea606f 100644
+--- a/gui/theme/portrait_hdpi/pages/rmmanager.xml
++++ b/gui/theme/portrait_hdpi/pages/rmmanager.xml
+@@ -177,11 +177,37 @@
+ 				<text>{@mm_modules}</text>
+ 			</text>
+ 
++			<!-- All modules on/off -->
++			<text style="caption">
++				<placement x="%main_switch_icon_x%" y="%row1_3_y%" placement="5"/>
++				<condition var1="rmm_on_count" op="!=" var2="0"/>
++				<text>Turn all off</text>
++			</text>
++
++			<text style="caption_hl">
++				<placement x="%main_switch_icon_x%" y="%row1_3_y%" placement="5"/>
++				<condition var1="rmm_on_count" var2="0"/>
++				<text>Turn all on</text>
++			</text>
++
++			<button style="bs_btn">
++				<condition var1="rmm_on_count" op="!=" var2="0"/>
++				<placement x="%center_x%" y="%row1_2_y%" w="%center_x%" h="%mb_h_hide%"/>
++				<action function="overlay">dialog_modules_all_off</action>
++			</button>
++
++			<button style="bs_btn">
++				<condition var1="rmm_on_count" var2="0"/>
++				<placement x="%center_x%" y="%row1_2_y%" w="%center_x%" h="%mb_h_hide%"/>
++				<action function="overlay">dialog_modules_all_on</action>
++			</button>
++
+ 			<fileselector style="fileselector_b">
+ 				<condition var1="list_font" var2="1"/>
+ 				<placement x="0" y="%row2_1_y%" w="%fileselector_width%" h="%magisk_list_h%"/>
+ 				<sort name="0"/>
+-				<icon folder="module_icon" file="module_icon" />
++				<icon folder="checkbox_true" file="checkbox_true" />
++				<marker off="disable" icon="checkbox_false" count="rmm_on_count" refresh="rmm_refresh" keepscroll="1"/>
+ 				<filter folders="1" files="0" nav="0" hidden="1"/>
+ 				<path name="rmm_path" default="/data/adb/modules"/>
+ 				<data name="rmm_file"/>
+@@ -193,7 +219,8 @@
+ 				<placement x="0" y="%row2_1_y%" w="%fileselector_width%" h="%magisk_list_h%"/>
+ 				<sort name="0"/>
+ 				<iconsize w="%col1_x_indent%" h="90" padding="25"/>
+-				<icon folder="module_icon_small" file="module_icon_small" />
++				<icon folder="checkbox_true" file="checkbox_true" />
++				<marker off="disable" icon="checkbox_false" count="rmm_on_count" refresh="rmm_refresh" keepscroll="1"/>
+ 				<filter folders="1" files="0" nav="0" hidden="1"/>
+ 				<path name="rmm_path" default="/data/adb/modules"/>
+ 				<data name="rmm_file"/>
+@@ -426,5 +453,109 @@
+ 					<action function="page">module_actions</action>
+ 				</action>
+ 			</page>
++
++		<page name="dialog_modules_all_off">
++			<template name="dialog_body"/>
++
++			<button>
++				<placement x="%bg_storage_x%" y="%bg_storage_y%"/>
++				<image resource="dialog_bg"/>
++			</button>
++
++			<text style="text_dlg_title">
++				<placement x="%bg_storage_hdr_x%" y="%bg_storage_hdr_y%"/>
++				<text>Turn all modules off?</text>
++			</text>
++
++			<text style="text_body1">
++				<placement x="%bg_storage_hdr_x%" y="%db_text1_y%"/>
++				<text>%rmm_on_count% modules will be turned off.</text>
++			</text>
++
++			<text style="text_body1">
++				<placement x="%bg_storage_hdr_x%" y="%db_text2_y%"/>
++				<text>Recovery remembers which ones,</text>
++			</text>
++
++			<text style="text_body1">
++				<placement x="%bg_storage_hdr_x%" y="%db_text3_y%"/>
++				<text>so you can turn them back on.</text>
++			</text>
++
++			<button style="btn_dlg">
++				<placement x="%db_left_x%" y="%db_y%"/>
++				<text>{@cancel_btn}</text>
++				<action function="overlay"/>
++			</button>
++
++			<button style="btn_dlg_hl">
++				<placement x="%db_right_x%" y="%db_y%"/>
++				<text>Turn off</text>
++				<action function="ftls">/system/bin/modules_all.sh off "%rmm_path%"</action>
++				<action function="overlay"/>
++			</button>
++
++			<action>
++				<touch key="home"/>
++				<action function="overlay"/>
++			</action>
++
++			<action>
++				<touch key="back"/>
++				<action function="overlay"/>
++			</action>
++		</page>
++
++		<page name="dialog_modules_all_on">
++			<template name="dialog_body"/>
++
++			<button>
++				<placement x="%bg_storage_x%" y="%bg_storage_y%"/>
++				<image resource="dialog_bg"/>
++			</button>
++
++			<text style="text_dlg_title">
++				<placement x="%bg_storage_hdr_x%" y="%bg_storage_hdr_y%"/>
++				<text>Turn modules back on?</text>
++			</text>
++
++			<text style="text_body1">
++				<placement x="%bg_storage_hdr_x%" y="%db_text1_y%"/>
++				<text>Turns on the modules that were on</text>
++			</text>
++
++			<text style="text_body1">
++				<placement x="%bg_storage_hdr_x%" y="%db_text2_y%"/>
++				<text>before. If nothing was saved,</text>
++			</text>
++
++			<text style="text_body1">
++				<placement x="%bg_storage_hdr_x%" y="%db_text3_y%"/>
++				<text>it turns on all of them.</text>
++			</text>
++
++			<button style="btn_dlg">
++				<placement x="%db_left_x%" y="%db_y%"/>
++				<text>{@cancel_btn}</text>
++				<action function="overlay"/>
++			</button>
++
++			<button style="btn_dlg_hl">
++				<placement x="%db_right_x%" y="%db_y%"/>
++				<text>Turn on</text>
++				<action function="ftls">/system/bin/modules_all.sh on "%rmm_path%"</action>
++				<action function="overlay"/>
++			</button>
++
++			<action>
++				<touch key="home"/>
++				<action function="overlay"/>
++			</action>
++
++			<action>
++				<touch key="back"/>
++				<action function="overlay"/>
++			</action>
++		</page>
+ 	</pages>
+ </recovery>
